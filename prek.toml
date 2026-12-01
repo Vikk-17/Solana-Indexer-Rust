@@ -1,0 +1,36 @@
+
+[[repos]]
+repo = "local"
+hooks = [
+    {
+        id = "cargo-fmt",
+        name = "Cargo Format",
+        entry = "cargo fmt --all -- --check",
+        language = "system",
+        types = ["rust"],
+    },
+    {
+        id = "cargo-clippy",
+        name = "Cargo Clippy",
+        entry = "cargo clippy --workspace --all-targets --all-features -- -D warnings",
+        language = "system",
+        types = ["rust"],
+        pass_filenames = false,
+    },
+    {
+        id = "cargo-test",
+        name = "Cargo Test",
+        entry = "cargo test --workspace",
+        language = "system",
+        types = ["rust"],
+        pass_filenames = false,
+    },
+    {
+        id = "cargo-check",
+        name = "Cargo Check",
+        entry = "cargo check --workspace --all-targets",
+        language = "system",
+        types = ["rust"],
+        pass_filenames = false,
+    },
+]
