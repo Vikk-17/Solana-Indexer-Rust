@@ -1,58 +1,87 @@
 use std::collections::HashMap;
-// use tokio::time::{Duration, interval};
+
+use anyhow::{Context, Result};
+use futures::{SinkExt, StreamExt};
+use yellowstone_grpc_client::{ClientTlsConfig, GeyserGrpcClient};
+use yellowstone_grpc_proto::geyser::{
+    subscribe_update::UpdateOneof, CommitmentLevel, SubscribeRequest,
+    SubscribeRequestFilterTransactions,
+};
 
 use crate::config::AppConfig;
-use anyhow;
-use futures::{sink::SinkExt, stream::StreamExt};
-use yellowstone_grpc_client::{ClientTlsConfig, GeyserGrpcClient};
-use yellowstone_grpc_proto::geyser::{SubscribeRequest, SubscribeRequestFilterTransactions};
 
 pub struct Ingestor;
 
 impl Ingestor {
-    pub async fn run(config: &AppConfig) -> anyhow::Result<()> {
-        // Build the client
-        let tls_config = ClientTlsConfig::new().with_native_roots();
+    /// Connect to Yellowstone, install the filter, and consume updates for the
+    /// lifetime of the process. A stream ending is treated as an error so the
+    /// process supervisor can restart us until reconnect/backoff is added.
+    pub async fn run(config: &AppConfig) -> Result<()> {
+        tracing::info!(endpoint = %config.grpc_endpoint, "connecting to Yellowstone gRPC");
 
+        let tls_config = ClientTlsConfig::new().with_native_roots();
         let mut client = GeyserGrpcClient::build_from_shared(config.grpc_endpoint.clone())?
-            .x_token(Some(config.grpc_token.clone()))?
+            .x_token((!config.grpc_token.is_empty()).then(|| config.grpc_token.clone()))?
             .tls_config(tls_config)?
             .connect()
-            .await?;
+            .await
+            .context("connecting to Yellowstone gRPC endpoint")?;
 
-        let mut transaction_filter = HashMap::new();
-        transaction_filter.insert(
-            "target_program".to_string(),
+        let mut transactions = HashMap::new();
+        transactions.insert(
+            "target_program".to_owned(),
             SubscribeRequestFilterTransactions {
                 account_include: vec![config.target_program_id.clone()],
-                failed: Some(false),
+                failed: None,
                 vote: Some(false),
                 ..Default::default()
             },
         );
         let request = SubscribeRequest {
-            transactions: transaction_filter,
-            // see the CommitmLevel enum
-            commitment: Some(1), // confirmed
+            transactions,
+            commitment: Some(CommitmentLevel::Confirmed as i32),
             ..Default::default()
         };
-        let (mut subscribe_tx, mut stream) = client.subscribe().await?;
-        futures::try_join!(async move {
-            // send request
-            subscribe_tx.send(request).await?;
-            // tick for 3 sec and ping
-            // let mut timer = interval(Duration::from_secs(3));
-            // let mut id = 0;
-            //
-            // loop {
-            //     timer.tick().await;
-            //     id +=1 ;
-            //     add ping
-            //     subscribe_tx.send(request)
-            // }
-            Ok::<(), anyhow::Error>(())
-        })?;
-        // subscribe_tx.send(request).await?;
-        Ok(())
+
+        let (mut sink, mut stream) = client.subscribe().await?;
+        sink.send(request).await.context("sending Yellowstone subscription")?;
+        tracing::info!(program_id = %config.target_program_id, "subscribed to confirmed transactions");
+
+        while let Some(update) = stream.next().await {
+            let update = update.context("reading Yellowstone update")?;
+            match update.update_oneof {
+                Some(UpdateOneof::Transaction(transaction_update)) => {
+                    let slot = transaction_update.slot;
+                    if let Some(transaction) = transaction_update.transaction {
+                        // Yellowstone sends the signature as raw 64-byte data.
+                        // Keep it explicit as hex until the persistence layer
+                        // introduces canonical Solana signature parsing.
+                        let signature = hex(&transaction.signature);
+                        tracing::info!(
+                            slot,
+                            index = transaction.index,
+                            signature = %signature,
+                            "received transaction update"
+                        );
+                    } else {
+                        tracing::warn!(slot, "transaction update has no transaction payload");
+                    }
+                }
+                Some(other) => tracing::debug!(update = ?other, "ignoring non-transaction update"),
+                None => tracing::debug!("ignoring empty Yellowstone update"),
+            }
+        }
+
+        anyhow::bail!("Yellowstone subscription stream ended")
     }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut encoded = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        encoded.push(HEX[(byte >> 4) as usize] as char);
+        encoded.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    encoded
 }

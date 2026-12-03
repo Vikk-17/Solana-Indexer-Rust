@@ -10,8 +10,14 @@ pub struct AppConfig {
 impl AppConfig {
     pub fn from_env() -> anyhow::Result<Self> {
         let grpc_endpoint = env::var("SOLANA_GRPC_URL")?;
-        let grpc_token = env::var("SOLANA_GRPC_TOKEN")?;
+        let grpc_token = env::var("SOLANA_GRPC_TOKEN").unwrap_or_default();
         let target_program_id = env::var("TARGET_PROGRAM_ID")?;
+
+        anyhow::ensure!(!grpc_endpoint.trim().is_empty(), "SOLANA_GRPC_URL cannot be empty");
+        anyhow::ensure!(
+            !target_program_id.trim().is_empty(),
+            "TARGET_PROGRAM_ID cannot be empty"
+        );
 
         Ok(Self {
             grpc_endpoint,
