@@ -7,7 +7,6 @@ use solana_sdk::{
 };
 use std::sync::Arc;
 use std::time::Duration;
-
 pub const LAMPORTS_PER_SOL: u64 = 1_000_000_000;
 
 #[derive(Debug, Clone)]
