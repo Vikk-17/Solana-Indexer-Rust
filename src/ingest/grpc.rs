@@ -4,8 +4,8 @@ use anyhow::{Context, Result};
 use futures::{SinkExt, StreamExt};
 use yellowstone_grpc_client::{ClientTlsConfig, GeyserGrpcClient};
 use yellowstone_grpc_proto::geyser::{
-    subscribe_update::UpdateOneof, CommitmentLevel, SubscribeRequest,
-    SubscribeRequestFilterTransactions,
+    CommitmentLevel, SubscribeRequest, SubscribeRequestFilterTransactions,
+    subscribe_update::UpdateOneof,
 };
 
 use crate::config::AppConfig;
@@ -44,9 +44,12 @@ impl Ingestor {
         };
 
         let (mut sink, mut stream) = client.subscribe().await?;
-        sink.send(request).await.context("sending Yellowstone subscription")?;
+        sink.send(request)
+            .await
+            .context("sending Yellowstone subscription")?;
         tracing::info!(program_id = %config.target_program_id, "subscribed to confirmed transactions");
 
+        // awaits for the next item from the stream
         while let Some(update) = stream.next().await {
             let update = update.context("reading Yellowstone update")?;
             match update.update_oneof {
@@ -92,7 +95,9 @@ mod tests {
 
     #[test]
     fn test_hex_raw_bytes() {
-        let raw_bytes: &[u8] = &[181, 1, 74, 255, 0, 156, 46, 125, 163, 31, 200, 96, 228, 55, 138, 91];
+        let raw_bytes: &[u8] = &[
+            181, 1, 74, 255, 0, 156, 46, 125, 163, 31, 200, 96, 228, 55, 138, 91,
+        ];
         let hex_result = hex(raw_bytes);
         assert_eq!(hex_result, "b5014aff009c2e7da31fc860e4378a5b");
     }

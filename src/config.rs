@@ -13,7 +13,10 @@ impl AppConfig {
         let grpc_token = env::var("SOLANA_GRPC_TOKEN").unwrap_or_default();
         let target_program_id = env::var("TARGET_PROGRAM_ID")?;
 
-        anyhow::ensure!(!grpc_endpoint.trim().is_empty(), "SOLANA_GRPC_URL cannot be empty");
+        anyhow::ensure!(
+            !grpc_endpoint.trim().is_empty(),
+            "SOLANA_GRPC_URL cannot be empty"
+        );
         anyhow::ensure!(
             !target_program_id.trim().is_empty(),
             "TARGET_PROGRAM_ID cannot be empty"
