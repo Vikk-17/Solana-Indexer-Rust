@@ -85,3 +85,15 @@ fn hex(bytes: &[u8]) -> String {
     }
     encoded
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_hex_raw_bytes() {
+        let raw_bytes: &[u8] = &[181, 1, 74, 255, 0, 156, 46, 125, 163, 31, 200, 96, 228, 55, 138, 91];
+        let hex_result = hex(raw_bytes);
+        assert_eq!(hex_result, "b5014aff009c2e7da31fc860e4378a5b");
+    }
+}

@@ -1,17 +1,16 @@
 use anyhow::Result;
 use dotenvy::dotenv;
+use rustls::crypto::{CryptoProvider, ring::default_provider};
 
 mod config;
 mod ingest;
-
 use config::AppConfig;
-
-use rustls::crypto::{CryptoProvider, ring::default_provider};
 
 #[tokio::main]
 async fn main() -> Result<()> {
     CryptoProvider::install_default(default_provider())
         .expect("Failed to install default CryptoProvider");
+
     // load the .env file
     dotenv().ok();
 
