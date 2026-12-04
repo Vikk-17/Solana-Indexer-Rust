@@ -1,10 +1,14 @@
 use anyhow::Result;
 use dotenvy::dotenv;
 use rustls::crypto::{CryptoProvider, ring::default_provider};
+use tokio_util::sync::CancellationToken;
 
 mod config;
+mod db;
 mod ingest;
+mod schema;
 use config::AppConfig;
+use db::repository::Database;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -23,6 +27,23 @@ async fn main() -> Result<()> {
         )
         .init();
 
-    ingest::grpc::Ingestor::run(&config).await?;
+    let database = Database::connect(&config.database_url).await?;
+
+    let cancellation = CancellationToken::new();
+    let task_cancellation = cancellation.clone();
+    let mut pipeline =
+        tokio::spawn(
+            async move { ingest::pipeline::run(config, database, task_cancellation).await },
+        );
+
+    tokio::select! {
+        signal = tokio::signal::ctrl_c() => {
+            signal?;
+            tracing::info!("shutdown signal received");
+            cancellation.cancel();
+            pipeline.await??;
+        }
+        result = &mut pipeline => result??,
+    }
     Ok(())
 }
