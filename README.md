@@ -2,8 +2,28 @@
 
 ---
 
-## Architecture (MVP)
-![Solana Indexer MVP](./assets/images/solana-indexer.png)
+## MVP architecture
+
+The first milestone is a **live confirmed transaction pipeline**:
+
+```text
+Yellowstone Geyser gRPC -> transaction filter -> stream consumer -> PostgreSQL
+```
+
+Historical backfill will use Solana HTTP JSON-RPC and feed the same normalized
+records into the persistence layer. We should keep the live and historical
+sources separate from storage so both paths share the same idempotent writes.
+
+Current code implements the live connection, a confirmed transaction
+subscription filtered by `TARGET_PROGRAM_ID`, and stream consumption with
+structured logs. It does not persist events yet; the next milestone is a
+PostgreSQL schema and an idempotent writer.
+
+### Run the live stream
+
+Set `SOLANA_GRPC_URL`, `TARGET_PROGRAM_ID`, and (if required by the provider)
+`SOLANA_GRPC_TOKEN`, then run `cargo run`. `RUST_LOG` can control verbosity,
+for example `RUST_LOG=indexer=debug`.
 
 ---
 
@@ -67,7 +87,6 @@
 - [ ] Docker support
 
 ### FUTURE
-- [ ] Geyser plugin support
 - [ ] Redis cache layer
 
 ---
